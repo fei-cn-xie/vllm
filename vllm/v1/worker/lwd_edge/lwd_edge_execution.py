@@ -147,9 +147,10 @@ class LwdEdgeExecutionMixin:
     def initialize_kv_cache(
         self,
         kv_cache_config: KVCacheConfig,
+        is_profiling: bool = False,
         kv_cache_allocation_context: AbstractContextManager | None = None,
     ) -> None:
-        del kv_cache_allocation_context
+        del is_profiling, kv_cache_allocation_context
         if kv_cache_config.kv_cache_tensors or kv_cache_config.kv_cache_groups:
             raise ValueError("[LWD] edge runner requires an empty KV cache config")
         self.kv_cache_config = kv_cache_config
