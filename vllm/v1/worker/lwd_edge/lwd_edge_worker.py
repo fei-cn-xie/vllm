@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import torch
 
@@ -32,6 +32,19 @@ from .lwd_edge_gpu_model_runner import LwdEdgeGPUModelRunner
 
 if TYPE_CHECKING:
     from vllm.v1.core.sched.output import SchedulerOutput
+    from vllm.v1.worker.gpu.lwd.edge_model_runner import LwdEdgeGPUModelRunnerV2
+
+
+def _resolve_lwd_edge_model_runner_cls(
+    use_v2_model_runner: bool,
+) -> type[LwdEdgeGPUModelRunner] | type[LwdEdgeGPUModelRunnerV2]:
+    if use_v2_model_runner:
+        from vllm.v1.worker.gpu.lwd.edge_model_runner import (
+            LwdEdgeGPUModelRunnerV2,
+        )
+
+        return LwdEdgeGPUModelRunnerV2
+    return LwdEdgeGPUModelRunner
 
 
 class LwdEdgeWorker(Worker):
@@ -56,8 +69,6 @@ class LwdEdgeWorker(Worker):
             )
         if parallel.data_parallel_size != 1:
             raise ValueError("GPU LWD edge requires data_parallel_size=1")
-        if self.use_v2_model_runner:
-            raise ValueError("GPU LWD edge currently requires the V1 model runner")
         if self.vllm_config.model_config.dtype != torch.bfloat16:
             raise ValueError(
                 "GPU LWD edge requires BF16 model dtype, got "
@@ -70,8 +81,9 @@ class LwdEdgeWorker(Worker):
         self.comm_service = lwd_get_data_plane()
         lwd_logger.info("[lwd-edge] GPU worker ready with host UCX data plane")
 
-    def _make_model_runner(self) -> LwdEdgeGPUModelRunner:
-        return LwdEdgeGPUModelRunner(
+    def _make_model_runner(self) -> Any:
+        runner_cls = _resolve_lwd_edge_model_runner_cls(self.use_v2_model_runner)
+        return runner_cls(
             self.vllm_config,
             self.device,
             worker=self,

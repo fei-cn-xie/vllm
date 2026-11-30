@@ -9,8 +9,7 @@ from typing import TYPE_CHECKING
 import torch
 
 from vllm.lwd_logger import lwd_logger
-from vllm.model_executor.models.lwd.lwd_edge_model_loader import LwdEdgeModelLoader
-from vllm.utils.mem_utils import DeviceMemoryProfiler
+from vllm.model_executor.models.lwd.lwd_edge_model_loader import load_lwd_edge_model
 from vllm.v1.worker.gpu_model_runner import GPUModelRunner
 
 from .lwd_edge_execution import LwdEdgeExecutionMixin, LwdEdgeWorkerProtocol
@@ -34,16 +33,17 @@ class LwdEdgeGPUModelRunner(LwdEdgeExecutionMixin, GPUModelRunner):
         super().__init__(vllm_config, device)
         self._init_lwd_edge_execution(worker)
 
-    def load_model(self, load_dummy_weights: bool = False) -> None:
-        if load_dummy_weights:
-            self.load_config.load_format = "dummy"
-        loader = LwdEdgeModelLoader(self.load_config, self.vllm_config)
-        with DeviceMemoryProfiler() as memory:
-            self.model = loader.load_model(
-                vllm_config=self.vllm_config,
-                model_config=self.model_config,
-            )
-        self.model_memory_usage = memory.consumed_memory
+    def load_model(
+        self,
+        load_dummy_weights: bool = False,
+        *,
+        model: torch.nn.Module | None = None,
+    ) -> None:
+        self.model, self.model_memory_usage = load_lwd_edge_model(
+            self.vllm_config,
+            load_dummy_weights=load_dummy_weights,
+            model=model,
+        )
         self._load_lwd_edge_hash_tables()
         lwd_logger.info("[lwd-edge] GPU V1 model runner initialized")
 

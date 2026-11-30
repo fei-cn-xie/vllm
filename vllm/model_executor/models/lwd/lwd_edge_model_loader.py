@@ -12,6 +12,7 @@ from vllm.config import ModelConfig, VllmConfig
 from vllm.config.load import LoadConfig
 from vllm.model_executor.model_loader import get_model_loader
 from vllm.model_executor.model_loader.base_loader import BaseModelLoader
+from vllm.utils.mem_utils import DeviceMemoryProfiler
 
 from .deepseek_v4 import build_deepseek_v4_edge_model, build_deepseek_v41_edge_model
 from .qwen3_5 import build_qwen35_edge_model
@@ -53,3 +54,21 @@ class LwdEdgeModelLoader(BaseModelLoader):
 
     def load_weights(self, model: torch.nn.Module, model_config: ModelConfig) -> None:
         self._delegate.load_weights(model, model_config)
+
+
+def load_lwd_edge_model(
+    vllm_config: VllmConfig,
+    load_dummy_weights: bool = False,
+    model: torch.nn.Module | None = None,
+) -> tuple[torch.nn.Module, int]:
+    load_config = vllm_config.load_config
+    if model is None and load_dummy_weights:
+        load_config.load_format = "dummy"
+    loader = LwdEdgeModelLoader(load_config, vllm_config)
+    with DeviceMemoryProfiler() as memory:
+        if model is None:
+            model = loader.load_model(
+                vllm_config=vllm_config,
+                model_config=vllm_config.model_config,
+            )
+    return model, memory.consumed_memory
