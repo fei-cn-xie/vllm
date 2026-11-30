@@ -1,6 +1,6 @@
 # GPU 边侧迁移 main 并支持 Model Runner V1/V2：设计
 
-> 状态：设计评审中，尚未开始生产代码迁移。
+> 状态：公共 host、共享执行核心与 GPU V1/V2 薄适配已实现并完成 CPU UT；GPU/NPU 真机 ST 尚未完成。
 >
 > 目标目录：`D:\work\AI_infer\main\main_gpu`。
 >
@@ -243,9 +243,9 @@ worker 只负责：
 
 | 边侧 | 云侧 | 数据面 | 目标状态 |
 | --- | --- | --- | --- |
-| GPU V1 | NPU V1 | host UCX | 已验证参考路径，迁移后回归 |
-| GPU V2 | NPU V2 | host UCX | 本次新增并验证 |
-| NPU V1 | NPU V1 | HCCL 或 host UCX | 公共代码上移后回归 |
+| GPU V1 | NPU V1 | host UCX | 参考路径已验证；main 迁移代码与 CPU UT 完成，真机待回归 |
+| GPU V2 | NPU V2 | host UCX | main 代码与 CPU UT 完成，真机待验证 |
+| NPU V1 | NPU V1 | HCCL 或 host UCX | 公共代码上移与 CPU UT 完成，真机待回归 |
 | NPU V2 | NPU V2 | HCCL 或 host UCX | 保留 main 候选并补验证 |
 | V1 | V2 | 任意 | 握手拒绝 |
 | V2 | V1 | 任意 | 握手拒绝 |
@@ -302,6 +302,15 @@ NPU->NPU 必须回归：
 - prefix、abort 和传输失败场景。
 
 真机验证前若发现链路吞吐异常，应先独立测量网络与 UCX 带宽，不修改调度器或 gate 来掩盖数据面问题。
+
+### 9.3 本次实现与验证记录
+
+- 公共 host 数据面位于 `vllm/distributed/lwd/host/`，公共类型、future 与加扰位于其上一级；Ascend 通过兼容入口直接复用，HCCL 专用实现仍由 Ascend 持有。
+- 边侧执行核心位于 `vllm/v1/worker/lwd_edge/lwd_edge_execution.py`；GPU V1/V2 分别继承对应原生 runner，并共用 `LwdEdgeModelLoader` 与模型专用 builder。
+- 普通 Windows Python UT 已覆盖 host 后端构造、真实小模型 builder、V1/V2 dummy 加载、空 KV、非空 KV 拒绝、无 V2 model-state/sampler、worker 版本选择与边云版本握手。
+- vllm 的 host、模型和 V1/V2 合并回归为 16 passed，版本握手为 7 passed；Ascend 数据面与边侧回归为 156 passed，云侧 worker restart 为 4 passed。
+- Ascend 回归另有一条与本次无关的既有失败：`test_edge_share_shared_engine_owns_every_logical_edge` 的测试数据让不同地址的 cloud 使用不同 `ctrl_port`，被公共拓扑校验拒绝。本次未通过修改业务校验或测试数据掩盖它。
+- 两仓均执行变更文件 pre-commit；未运行 WSL，也未执行 GPU/NPU 真机 ST。当前结果不能替代第 9.2 节的真机验收。
 
 ## 10. 实施顺序与功能提交边界
 

@@ -19,7 +19,10 @@ LWD (Layerwise Disaggregated) 是基于 vLLM v1 引擎的边云分布式推理�
   | `vllm/v1/lwd_control/control_cloud_scheduler/` | 云侧引擎与 arrival 驱动调度 (`LwdCloudEngineCore`, hint/W1/W2, mixed prefill/decode) |
   | `vllm/v1/lwd_control/control_edge_scheduler/` | 边侧引擎/调度/assemble (`LwdEdgeEngineCore`, RangeNotify, UP send watermark, abort 路由) |
   | `vllm/v1/lwd_control/control_communication/` | 边云 pub/sub 控制面通信 |
-  | `vllm/v1/lwd_comm/data_comm/` | host-host UCX 传输 (UHC1): `data_plane_comm=host` 时承载边云数据帧; 设备拷贝与 NPU 编排在 ascend 的 `lwd_data_plane/host/` |
+  | `vllm/v1/lwd_comm/data_comm/` | host-host UCX 传输核心 (UHC1): `data_plane_comm=host` 时承载边云数据帧 |
+  | `vllm/distributed/lwd/` | 公共数据面类型、future、加扰与 host UCX 装配；按 `cuda`/`npu` 使用 `torch.accelerator`，NPU 不再保存第二份 host 实现 |
+  | `vllm/v1/worker/lwd_edge/`、`vllm/model_executor/models/lwd/` | 设备无关边侧执行核心、GPU V1 worker/runner 与专用模型 loader；仅 embed + lm_head，无 decoder、零层占位或 KV |
+  | `vllm/v1/worker/gpu/lwd/edge_model_runner.py` | GPU V2 薄生命周期适配；原生 V2 构造 + 专用 edge loader，不进入完整 model-state/sampler 加载 |
   | `vllm/v1/lwd_debug/` | 观测日志 |
   | `vllm/v1/core/sched/phase_scheduler.py` | prefill_only 对照实验臂, 非 LWD 部署使用 |
   | `tools/lwd_check_budget.py`, `log_analyze_tools/lwd_*` | kernel 预算检查 / 日志分析工具 |
@@ -39,7 +42,7 @@ LWD (Layerwise Disaggregated) 是基于 vLLM v1 引擎的边云分布式推理�
 - 多连接路由使用完整 `LwdConnectionId`；runner 从请求的逻辑 edge 身份解析本实例唯一连接。UP 按连接选择 `_lwd_up_src_ranks` 的真实 endpoint，lookahead 只广播本连接行；DOWN 返回带 connection 的 payload 列表，worker 继续使用 `lwd_down_carriers`。
 - UCX/host staging 沿用 `LwdWorkerBase._init_lwd_data_plane()` 与现有 stager，不恢复旧 HCCL 专用初始化。原生 waiting queue 与 structured output 已在新主线存在，MRV2 只补 lookahead 到达约束，不恢复旧队列。
 - Ascend 云端通用 Mamba hybrid 在 `lwd_cloud_model/v2/model_state.py` 组合 LWD 与 `AscendMambaHybridModelState`；DSV4.1 使用 `LwdAscendCloudEngramModelState` 组合 LWD 与 `EngramModelState`，基础 eager、DSpark 与 PIECEWISE/FULL 已接入但尚未真机验证，DSpark adaptive verification 仍拒绝；其他模型专用 state 的选择不变。
-- Ascend 边端在 `lwd_edge_execution.py` 共享 embed/unembed 直调执行，V2 只继承原生 V2 runner 与执行 mixin，不继承 V1 runner；空 KV 配置不进入通用 cache 分配。
+- Ascend 边端只保留 V1/V2 原生 NPU runner 的薄生命周期适配；embed/unembed、MM、Hash/Engram、UP/DOWN 与 watermark 公共核心位于 vllm 仓 `vllm/v1/worker/lwd_edge/lwd_edge_execution.py`。V2 不继承 V1 runner，空 KV 配置不进入通用 cache 分配。GPU 边侧由 vllm 仓 `LwdEdgeWorker` 按原生开关选择 V1/V2，专用 builder 不构造 decoder。
 - `control_scheduler/lwd_base_engine.py` 与 `lwd_comm/`：engine/worker runner_kind 一致性检查及边云握手版本校验；缺省按 V1 处理，V1/V2 不混用。
 - 正式接口：`ModelState.compute_sample_logits()`/`capture_sample_logits()` 统一 logits 计算与捕获；runner 通过 `create_model_state()`、`create_speculator()` 和 state 类型映射选择实现，模型专用 state 优先，原生工厂不判断 `lwd_config`；异步输出通过 `AsyncModelRunnerOutput.get_model_runner_output()` 获取内部对象，EP fault 查询保持原生行为。
 - 当前状态：聚焦 CPU UT 已覆盖核心行为；新主线 910B/C 上的 eager/PIECEWISE/FULL、MTP、多连接、UCX/host 与 prefix/abort 场景尚未完成验证。设计见 `docs/design/lwd_model_runner_v2.md`。进入 PR 前必须补 RFC issue，暂不宣称新主线已支持 MRV2。
