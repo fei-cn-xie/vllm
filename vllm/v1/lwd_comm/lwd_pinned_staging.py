@@ -109,7 +109,7 @@ class LwdPinnedStaging:
         stage.numpy()[:n] = src
         device = self._device_slots[index]
         device[:n].copy_(stage[:n], non_blocking=True)
-        event = torch.Event(device=self._device)
+        event = torch.Event()
         event.record()
         self._slot_events[index] = event
         return device[:n]

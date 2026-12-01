@@ -547,7 +547,7 @@ class LwdBaseUcxChannelIo:
                     # recording done_event.
                     if post_h2d is not None:
                         post_h2d(buffer, req)
-                    done_event = torch.Event(device=self._device)
+                    done_event = torch.Event()
                     done_event.record()
                 staged_event = None
                 if req.stage_segments is not None:
@@ -585,6 +585,6 @@ class LwdBaseUcxChannelIo:
         with copy_stream:
             for dst, src_off, n in req.stage_segments:
                 dst.copy_(buffer[src_off : src_off + n], non_blocking=True)
-            staged_event = torch.Event(device=self._device)
+            staged_event = torch.Event()
             staged_event.record()
         return staged_event
