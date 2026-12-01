@@ -27,6 +27,7 @@ from vllm.model_executor.models.lwd.lwd_edge_model import LwdEdgeModel
 from vllm.model_executor.models.lwd.lwd_edge_model_loader import LwdEdgeModelLoader
 from vllm.v1.utils import CpuGpuBuffer
 from vllm.v1.worker.lwd_edge.lwd_edge_gpu_model_runner import LwdEdgeGPUModelRunner
+from vllm.v1.worker.lwd_edge.lwd_edge_worker import LwdEdgeWorker
 
 pytestmark = pytest.mark.skip_global_cleanup
 
@@ -182,3 +183,17 @@ def test_cuda_auto_worker_selects_lwd_edge_only_for_edge_role(
     assert native_config.parallel_config.worker_cls == (
         "vllm.v1.worker.gpu_worker.Worker"
     )
+
+
+def test_worker_reports_actual_v1_runner_kind(tmp_path: Path) -> None:
+    runner = _runner(tmp_path)
+    with patch("vllm.v1.worker.gpu_worker.HAS_TRITON", True):
+        worker = LwdEdgeWorker(
+            runner.vllm_config,
+            local_rank=0,
+            rank=0,
+            distributed_init_method="file:///unused",
+        )
+    worker.model_runner = runner
+
+    assert worker.lwd_model_runner_kind() == "v1"

@@ -22,6 +22,7 @@ from vllm.v1.core.sched.output import (
     LwdEmbedBatch,
     LwdUnembedBatch,
 )
+from vllm.v1.lwd_control.lwd_comm.lwd_link_protocol import LwdRunnerKind
 from vllm.v1.lwd_control.lwd_control_diag import LwdControlDiag
 from vllm.v1.outputs import ModelRunnerOutput
 from vllm.v1.worker.gpu_worker import Worker
@@ -88,6 +89,10 @@ class LwdEdgeWorker(Worker):
             self.device,
             worker=self,
         )
+
+    def lwd_model_runner_kind(self) -> LwdRunnerKind:
+        model_runner = cast(LwdEdgeExecutionMixin, self.model_runner)
+        return model_runner.runner_kind
 
     def shutdown(self) -> None:
         try:

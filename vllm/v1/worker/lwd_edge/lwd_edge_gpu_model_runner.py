@@ -10,6 +10,7 @@ import torch
 
 from vllm.lwd_logger import lwd_logger
 from vllm.model_executor.models.lwd.lwd_edge_model_loader import load_lwd_edge_model
+from vllm.v1.lwd_control.lwd_comm.lwd_link_protocol import LwdRunnerKind
 from vllm.v1.worker.gpu_model_runner import GPUModelRunner
 
 from .lwd_edge_execution import LwdEdgeExecutionMixin, LwdEdgeWorkerProtocol
@@ -22,7 +23,7 @@ if TYPE_CHECKING:
 class LwdEdgeGPUModelRunner(LwdEdgeExecutionMixin, GPUModelRunner):
     """Run edge embed and unembed without a native model forward pipeline."""
 
-    runner_kind = "v1"
+    runner_kind: LwdRunnerKind = "v1"
 
     def __init__(
         self,

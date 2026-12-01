@@ -29,6 +29,7 @@ from vllm.v1.core.sched.output import LwdEmbedBatch, LwdUnembedBatch
 from vllm.v1.kv_cache_interface import KVCacheConfig, KVCacheSpec
 from vllm.v1.lwd_comm.lwd_pinned_staging import LwdPinnedStaging
 from vllm.v1.lwd_comm.lwd_up_payload import LwdUpPayloadLayout, hash_layer_count
+from vllm.v1.lwd_control.lwd_comm.lwd_link_protocol import LwdRunnerKind
 from vllm.v1.lwd_control.lwd_exceptions import LwdTransferFailedError
 from vllm.v1.lwd_control.lwd_model.deepseek_v41.lwd_engram_hasher import LwdEngramHasher
 from vllm.v1.outputs import ModelRunnerOutput
@@ -60,6 +61,7 @@ def select_token_batch(logits: torch.Tensor, ranks: list[int]) -> list[int]:
 class LwdEdgeExecutionMixin:
     """Embed + unembed compute for the LWD edge (no native step pipeline)."""
 
+    runner_kind: LwdRunnerKind
     vllm_config: VllmConfig
     model_config: ModelConfig
     device: torch.device

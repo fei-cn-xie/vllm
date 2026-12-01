@@ -32,7 +32,10 @@ from vllm.model_executor.models.lwd.lwd_edge_model_loader import LwdEdgeModelLoa
 from vllm.v1.kv_cache_interface import KVCacheConfig, KVCacheTensor
 from vllm.v1.worker.gpu.lwd.edge_model_runner import LwdEdgeGPUModelRunnerV2
 from vllm.v1.worker.lwd_edge.lwd_edge_gpu_model_runner import LwdEdgeGPUModelRunner
-from vllm.v1.worker.lwd_edge.lwd_edge_worker import _resolve_lwd_edge_model_runner_cls
+from vllm.v1.worker.lwd_edge.lwd_edge_worker import (
+    LwdEdgeWorker,
+    _resolve_lwd_edge_model_runner_cls,
+)
 
 pytestmark = pytest.mark.skip_global_cleanup
 
@@ -161,3 +164,19 @@ def test_worker_selects_matching_native_runner_version() -> None:
     assert v1_cls.runner_kind == "v1"
     assert v2_cls is LwdEdgeGPUModelRunnerV2
     assert v2_cls.runner_kind == "v2"
+
+
+def test_worker_reports_actual_v2_runner_kind(
+    tmp_path: Path, single_rank: None
+) -> None:
+    runner = _runner(tmp_path)
+    with patch("vllm.v1.worker.gpu_worker.HAS_TRITON", True):
+        worker = LwdEdgeWorker(
+            runner.vllm_config,
+            local_rank=0,
+            rank=0,
+            distributed_init_method="file:///unused",
+        )
+    worker.model_runner = runner
+
+    assert worker.lwd_model_runner_kind() == "v2"
